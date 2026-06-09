@@ -4,8 +4,6 @@ A system design for a PDF generation microservice for TranZact's ERP: single + b
 purchase orders and invoices from JSON, rendered with Puppeteer, serving Indian SMBs, integrated
 with an existing single-EC2 Django monolith **without re-architecting it**.
 
-> **The main deliverable is [`APPROACH.md`](./APPROACH.md)** — start there.
-
 ## TL;DR of the design
 
 - **Serverless render** on AWS Lambda + headless Chromium — scales 0 → ~83 concurrent → 0, so we
@@ -41,19 +39,12 @@ with an existing single-EC2 Django monolith **without re-architecting it**.
     └── verify_pdf.py            # offline tamper-evidence verification with the public key
 ```
 
-## Regenerating the diagram
-
-```bash
-python3 diagram/gen_diagram.py     # writes architecture-diagram.svg (+ .png if PyMuPDF present)
-```
-
 ---
 
 ## Submission checklist (for me, the author)
 
-- [ ] Push this repo to a **private** GitHub repository.
-- [ ] Add collaborators **`sun337`** and **`rss-holmes`**.
-- [ ] Export the AI transcript (`/transcript save ai-chat-transcript.md`) and commit it to the repo root (referenced from `APPROACH.md` §5).
-- [ ] Reply to the assessment email with the repository link.
+- [✅] Push this repo to a **private** GitHub repository.
+- [✅] Add collaborators **`sun337`** and **`rss-holmes`**.
+- [✅] Export the AI transcript (`/transcript save ai-chat-transcript.md`) and commit it to the repo root (referenced from `APPROACH.md` §5).
+- [?] Reply to the assessment email with the repository link.
 
-See [`SUBMISSION.md`](./SUBMISSION.md) for the exact commands.
