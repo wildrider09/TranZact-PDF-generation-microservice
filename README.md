@@ -31,10 +31,7 @@ with an existing single-EC2 Django monolith **without re-architecting it**.
 .
 ├── APPROACH.md                  # ← primary deliverable (template-filled, heavily weighted)
 ├── ai-chat-transcript.md        # ← deliverable #3: full AI conversation (export via /transcript save)
-├── architecture-diagram.svg     # ← architecture diagram (vector)
-├── architecture-diagram.png     # ← same diagram, rendered raster
-├── diagram/
-│   └── gen_diagram.py           # script that generates the diagram (reproducible)
+├── architecture-diagram.png     # ← same diagram, rendered 
 └── snippets/                    # optional, to make the design concrete
     ├── api-contract.md          # single / bulk / status / verify HTTP contracts
     ├── render-worker.js         # Lambda + Puppeteer worker pseudo-code (isolation, signing)
@@ -50,5 +47,5 @@ with an existing single-EC2 Django monolith **without re-architecting it**.
 - [✅] Push this repo to a **private** GitHub repository.
 - [✅] Add collaborators **`sun337`** and **`rss-holmes`**.
 - [✅] Export the AI transcript (`/transcript save ai-chat-transcript.md`) and commit it to the repo root (referenced from `APPROACH.md` §5).
-- [?] Reply to the assessment email with the repository link.
+- [Done] Reply to the assessment email with the repository link.
 
