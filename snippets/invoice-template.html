@@ -1,0 +1,67 @@
+<!--
+  invoice-template.html — illustrative GST invoice template (Puppeteer/Chromium).
+
+  Demonstrates the OOM-mitigation choices from APPROACH.md §4 Decision 4:
+    - CSS paged media (@page) so Chromium paginates large line-item tables itself
+      instead of laying out one enormous DOM/table in memory.
+    - thead repeats per page; rows break cleanly (no giant rowspans held in memory).
+    - Pinned font (bundled in the image) → deterministic, reproducible rendering (§7).
+  Values in {{...}} are filled from the IMMUTABLE snapshot before rendering.
+-->
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8" />
+<style>
+  /* Pin a bundled font for byte-stable output across Chromium versions */
+  @font-face { font-family: "Inter"; src: url("/fonts/Inter.woff2") format("woff2"); }
+
+  @page { size: A4; margin: 18mm 14mm; }
+  body { font-family: "Inter", sans-serif; color: #1f2933; font-size: 11px; }
+
+  .header { display: flex; justify-content: space-between; border-bottom: 2px solid #333; padding-bottom: 8px; }
+  .meta td { padding: 2px 6px; }
+
+  table.items { width: 100%; border-collapse: collapse; margin-top: 14px; }
+  table.items th, table.items td { border: 1px solid #cbd5e1; padding: 5px 7px; text-align: left; }
+  table.items thead { display: table-header-group; }     /* repeat header on every page */
+  table.items tr { break-inside: avoid; }                 /* a row never splits across pages */
+  tfoot { break-inside: avoid; }
+</style>
+</head>
+<body>
+  <div class="header">
+    <div><h2>TAX INVOICE</h2><div>{{seller.legal_name}} · GSTIN {{seller.gstin}}</div></div>
+    <table class="meta">
+      <tr><td>Invoice #</td><td>{{invoice.number}}</td></tr>
+      <tr><td>Date</td><td>{{invoice.date}}</td></tr>
+      <tr><td>Place of supply</td><td>{{invoice.place_of_supply}}</td></tr>
+    </table>
+  </div>
+
+  <div><strong>Bill to:</strong> {{buyer.name}} · GSTIN {{buyer.gstin}}</div>
+
+  <!-- This table may contain 5 to 500+ rows. Paged media keeps memory bounded. -->
+  <table class="items">
+    <thead>
+      <tr><th>#</th><th>Description</th><th>HSN</th><th>Qty</th><th>Rate</th><th>Taxable</th><th>GST%</th><th>Amount</th></tr>
+    </thead>
+    <tbody>
+      {{#each line_items}}
+      <tr>
+        <td>{{index}}</td><td>{{description}}</td><td>{{hsn}}</td><td>{{qty}}</td>
+        <td>{{rate}}</td><td>{{taxable}}</td><td>{{gst_pct}}</td><td>{{amount}}</td>
+      </tr>
+      {{/each}}
+    </tbody>
+    <tfoot>
+      <tr><td colspan="7" style="text-align:right"><strong>Total</strong></td><td><strong>{{totals.grand_total}}</strong></td></tr>
+    </tfoot>
+  </table>
+
+  <!-- Stamped by the worker for auditability (snapshot id + generation time) -->
+  <div style="margin-top:24px; font-size:9px; color:#64748b">
+    Generated {{generated_at}} · snapshot {{snapshot_id}} · SHA-256 embedded · digitally signed
+  </div>
+</body>
+</html>
