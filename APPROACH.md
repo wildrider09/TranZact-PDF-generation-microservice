@@ -435,7 +435,7 @@ we'd revisit. At 10× we'd likely front it with CloudFront + WAF regardless.
   at [`./ai-chat-transcript.md`](./ai-chat-transcript.md). Reviewers added as collaborators
   (`sun337`, `rss-holmes`) can read it directly in the repository.
   Public link: https://gist.github.com/wildrider09/a689adfd2e9a585ecf09eeb4e92c52bf
-- *(Add any additional ChatGPT/Copilot links here.)*
+
 
 **How I actually used AI (and where I overrode it):**
 
