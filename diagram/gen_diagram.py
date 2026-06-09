@@ -170,10 +170,14 @@ box("w_heavy", DX, 302, DW, 92, "Heavy worker (4\u20136 GB)",
     ["for 200\u2013500+ line-item docs",
      "paginated / streamed render",
      "avoids OOM \u00b7 retry target"])
-box("kms", DX, 464, DW, 84, "KMS (asymmetric signing)",
+box("kms", DX, 420, DW, 84, "KMS (asymmetric signing)",
     ["workers sign SHA-256 of each PDF",
      "PAdES-style \u00b7 public key verifies",
      "non-repudiation"])
+box("tmpl", DX, 536, DW, 84, "Template Store (S3, versioned)",
+    ["invoice_gst@v4 \u00b7 PO@v7 \u00b7 fonts",
+     "baked into image (no runtime dep)",
+     "immutable versions \u00b7 preview"])
 
 # ---- Bottom band: storage / delivery / security -------------------------
 box("cf", AX, 726, AW, 110, "CloudFront (download edge)",
@@ -241,8 +245,13 @@ poly([L("w_heavy", 0.95), (960, 390), (960, 459), R("dlq")],
      "give up", dashed=True, lx=956, ly=438, lanchor="end")
 
 # --- worker -> KMS (short, adjacent) ---
-poly([Bt("w_heavy", 0.50), T("kms", 0.50)], "sign", dashed=True, lx=1188,
-     ly=432, lanchor="start")
+poly([Bt("w_heavy", 0.50), T("kms", 0.50)], "sign", dashed=True, lx=1210,
+     ly=410, lanchor="start", lsize=9)
+
+# --- template store -> workers (load versioned template; left gutter, dashed) ---
+poly([L("tmpl", 0.5), (1012, 578), (1012, 340), L("w_heavy", 0.41)],
+     "load template @ver", dashed=True, lx=1010, ly=470, lanchor="middle",
+     lsize=9)
 
 # --- storage return paths (right margin + low channels, all clear of boxes) ---
 # 12 workers -> S3 (write, signed): right margin down, then left along y=636

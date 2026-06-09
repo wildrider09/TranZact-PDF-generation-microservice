@@ -97,7 +97,45 @@ GET /v1/jobs/job_01HZ...
 }
 ```
 
-## 4. Tamper-evidence verification
+## 4. Template management + preview (admin — see APPROACH.md Decision 9)
+
+Templates are immutable, versioned assets (`invoice_gst@v4` → `s3://templates/invoice_gst/v4/...`).
+Publishing a new version never mutates an existing one, so already-issued documents render
+byte-identically forever. These endpoints are admin-scoped (template authors), not the render
+hot-path.
+
+**Publish a candidate version** (uploads markup + partials + fonts; returns a content hash):
+
+```http
+POST /v1/templates/invoice_gst/versions
+{ "from_version": "v4", "notes": "add e-invoice IRN field" }
+```
+
+```http
+201 Created
+{ "template_id": "invoice_gst@v5", "content_sha256": "c41a...", "status": "DRAFT",
+  "upload_url": "https://s3...templates/invoice_gst/v5/?X-Amz-...PUT..." }
+```
+
+**Preview a version against sample data before it can sign real documents** (the audited equivalent
+of the reference service's `/debug` endpoint — validates a template *before* rollout):
+
+```http
+GET /v1/templates/invoice_gst@v5/preview        # renders sample data → PDF
+Accept: application/pdf
+```
+
+```http
+200 OK
+Content-Type: application/pdf
+%PDF-1.7 ...        # rendered with the SAME worker/fonts that production will use
+```
+
+A version only becomes renderable for real traffic once it's **baked into a deployed worker image**
+(rollout = deploy, not a live data mutation); the monolith starts sending `@v5` after it goes live,
+and `@v4` documents keep rendering from `@v4`.
+
+## 5. Tamper-evidence verification
 
 ```http
 POST /v1/verify

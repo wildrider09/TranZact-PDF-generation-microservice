@@ -18,6 +18,10 @@ with an existing single-EC2 Django monolith **without re-architecting it**.
   drop retries one file, not the whole 50-file zip.
 - **Tamper-evidence** via **SHA-256 + KMS asymmetric signature + S3 Object Lock (WORM)**, verifiable
   offline with the public key.
+- **Deterministic output** via **versioned, content-addressed templates + pinned fonts baked into
+  the worker image** — `invoice_gst@v4` renders byte-identically forever (so a template edit can't
+  retroactively alter an issued GST invoice, and the signature stays meaningful). See `APPROACH.md`
+  Decision 9.
 - **Cost:** ~**$11/customer/month** vs the ₹12,500 (~$150) budget — the budget is *not* the binding
   constraint (see the load/budget reconciliation in `APPROACH.md` §3.6 and §8).
 

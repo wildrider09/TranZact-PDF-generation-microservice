@@ -60,7 +60,7 @@ the most important thing to call out.
 | A3 | The **₹12,500 / $150 budget is the marginal cost attributable to one customer** doing 30k/month, not the platform's total fixed cost. | Drives the choice of a pay-per-use (serverless) model where per-customer cost is cleanly attributable. |
 | A4 | Region is **`ap-south-1` (Mumbai)**; FX ≈ **₹83 / $1** so ₹12,500 ≈ $150. | All cost math uses Mumbai list prices. |
 | A5 | "**Single download starts within 5s**" = the PDF is available to download (time-to-first-byte / link ready) within 5s of the request, not "the full file lands in 5s." | 2–3s render fits; full multi-MB download over a slow line obviously can't be guaranteed in 5s. |
-| A6 | Templates (PO, invoice) are **server-managed and versioned by us**; the payload carries data only. | Lets us pin fonts/markup for deterministic, legally-consistent output. |
+| A6 | Templates (PO, invoice) are **server-managed and versioned by us** (storage/versioning/preview mechanism in **Decision 9**); the payload carries data only. | Lets us pin fonts/markup for deterministic, legally-consistent output. |
 | A7 | Compliance retention ≈ **7 years** (GST records), but PDFs are "hot" only for ~30 days. | Drives the lifecycle-to-Glacier-Deep-Archive cost model. |
 | A8 | Service-to-service auth (Django → PDF API) uses **IAM SigV4 / private networking**; the monolith is the only trusted caller. | End users never call the PDF API directly; they only download via short-lived presigned URLs. |
 | A9 | "Tamper-evident" means **integrity + non-repudiation we can demonstrate**, not full legal digital-signature-certificate (DSC) validity. | If full GST DSC validity is required, we'd integrate an eMudhra/HSM signer — noted as future work. |
@@ -427,6 +427,63 @@ we'd revisit. At 10× we'd likely front it with CloudFront + WAF regardless.
 
 ---
 
+### Decision 9: Templates as versioned, content-addressed assets (baked + S3 of record), with a preview path
+
+**Why this is a decision at all:** the brief treats "HTML templates" as a given, but *where the
+template lives and how it changes* silently controls three of the hard requirements — **deterministic
+rendering** (a template/font change must not retroactively alter an already-issued GST invoice),
+**tamper-evidence** (the signature is only meaningful if the markup that produced the bytes is
+pinned), and **safe rollout** (a bad template edit must not corrupt 30k legal documents). My first
+draft hand-waved "templates are server-managed and versioned" (A6) without saying *how*; this makes
+it concrete.
+
+**Alternatives considered:**
+- (a) **Templates as plain files inside the service, edited and redeployed ad-hoc.** This is exactly
+  where the reference implementation I studied started (MoJ `pdf-generator` stores templates as
+  `*.html` resources in the jar). Simple, but there's **no version pinning** — re-rendering an old
+  invoice after a template edit silently produces different bytes, breaking reproducibility and any
+  prior signature's meaning. Rejected as the system of record.
+- (b) **Templates in a database queried at render time** (the reference's stated future direction:
+  "obtain templates from MongoDB"). Good for live editing, but it (i) puts a **runtime dependency**
+  on the render hot-path (a DB outage stops all rendering), (ii) reintroduces a stateful service to
+  own, and (iii) still needs a versioning discipline bolted on top. Over-built for a handful of
+  templates that change rarely.
+- (c) **Versioned templates in S3, content-addressed, baked into the worker image at build time, S3
+  as the system of record + fallback** (chosen).
+
+**Chosen approach:**
+- Each template is an **immutable, versioned object**: `template_id = invoice_gst@v4` maps to
+  `s3://templates/invoice_gst/v4/{template.html, partials/, fonts/}`. A new version is a **new key**,
+  never an in-place edit — so `@v4` renders byte-identically forever.
+- The **current set of template versions + their content hashes is baked into the render-worker
+  container image** at build time. The hot path therefore reads the template from the **local image
+  layer (zero network, deterministic)**; S3 is the **system of record** and the cold/fallback source
+  for a version not present in the running image. This keeps the render path's "no runtime
+  dependencies" property (consistent with Decision 8's no-fixed-infra story).
+- **Fonts are pinned the same way** (bundled, content-hashed) so layout is reproducible across
+  Chromium versions — closing the "missing-font ⇒ different invoice" risk already flagged in §7.
+- **Rollout is a deploy, not a data mutation:** publishing `@v5` ships a new image; the monolith only
+  starts sending `template_id=...@v5` once it's live, and `@v4` documents keep rendering from `@v4`.
+  Rollback = point back to the prior version. Blast radius of a bad template is one *new* version,
+  never the existing corpus.
+- **Authoring/preview path:** template authors publish a candidate version to S3 and hit an
+  **authenticated `GET /v1/templates/{id}/preview`** that renders it against sample data and returns
+  the PDF — the safe, audited equivalent of the reference's `/debug` browser endpoint, so a template
+  is validated *before* it can sign real documents.
+
+**Why:** it makes every render a pure function of *(immutable snapshot × immutable template ×
+pinned fonts)* — which is what actually makes Decision 3 (consistency) and Decision 6
+(tamper-evidence) true rather than aspirational. It keeps the render hot-path dependency-free, gives
+clean rollback, and bounds the blast radius of template changes.
+
+**Tradeoff accepted:** publishing a template requires a worker-image build + deploy (minutes), not a
+live DB write — i.e. templates change at *deploy* cadence, not instantly. For legal/tax documents
+that's the *correct* friction (every change is reviewed, versioned, and auditable); if a future
+use-case needs true self-service live editing, option (b) with a strict version-pin layer on top is
+the upgrade path.
+
+---
+
 ## 5. AI Usage Log
 
 > Public links of conversations I had with AI.
@@ -469,6 +526,24 @@ we'd revisit. At 10× we'd likely front it with CloudFront + WAF regardless.
   that would dominate the per-customer bill. Pinned it to a Lambda Function URL + IAM and made the
   rejection explicit (Decision 8).
 
+**Prior art I examined (real production service, not just AI):**
+
+- I looked at the **Ministry of Justice `pdf-generator`**
+  ([github.com/ministryofjustice/pdf-generator](https://github.com/ministryofjustice/pdf-generator)),
+  a real deployed PDF microservice, as a sanity check against a production design — explicitly to
+  avoid grading my own homework with only AI output.
+- **What it confirmed / what I took:** it validated **templates-as-named-versioned-assets** with a
+  **`/debug` preview endpoint** for authoring. That directly informed **Decision 9** (versioned
+  template store + an authenticated `/preview` path) — the part my own first draft had hand-waved.
+  Its `.trivyignore` (image CVE scanning) also prompted the supply-chain hardening I added to §6.
+- **What I deliberately rejected (it's a different paradigm):** it's **synchronous Java/Spark +
+  Flying Saucer (XHTML→PDF)** and **returns the PDF as a JSON byte array** in the HTTP response.
+  Both are anti-patterns for *this* brief: synchronous rendering can't absorb the 1000/min bursty
+  concurrency without an always-on fleet (§3.2), and a JSON byte-array body bloats payloads ~33% and
+  can't be range-resumed on the flaky SMB connections in constraint #3. My presigned-URL + async-lane
+  design (Decisions 1, 5) is the right call for the stated load and clients — the comparison made me
+  *more* confident in the divergence, not less.
+
 ---
 
 ## 6. Weaknesses & Future Improvements
@@ -494,6 +569,10 @@ committing the warm-pool size.
 - **Client-side download complexity** is pushed onto consumers (Range/retry logic).
 - **Snapshot payloads can be large** for 100-doc bulk jobs (mitigated by storing the snapshot in S3
   and passing a reference).
+- **Supply-chain surface of the Chromium image.** The render worker bundles a third-party headless
+  Chromium binary (`@sparticuz/chromium`) plus Node deps — a real attack/CVE surface that nothing in
+  the current design scans or attests. (The MoJ reference service ships a `.trivyignore`, i.e. it
+  scans its image; I have no equivalent yet.)
 
 **With 2 more days I would:**
 1. Build and benchmark the actual Chromium-Lambda layer (real p50/p95/p99 render + cold-start
@@ -504,6 +583,9 @@ committing the warm-pool size.
    Lambda burst ceiling for the account.
 5. Pin fonts + Chromium version into the image and add a golden-file render regression test so
    templates render byte-stably over time.
+6. **Harden the supply chain:** scan the worker image on every build (Trivy / ECR enhanced scanning),
+   **pin the Chromium layer by digest** (not tag), generate an SBOM, and fail the pipeline on
+   critical CVEs — so the binary that signs legal documents is itself attested.
 
 **At 10× load (300k/customer/month, peaks ~10k/min):**
 - Raise Lambda reserved/account concurrency; shard the bulk queue per tenant to preserve fairness.
