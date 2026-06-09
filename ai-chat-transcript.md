@@ -5,7 +5,7 @@
 > answer was generic. This is the raw reasoning trail behind `APPROACH.md`.
 >
 > Format: **Me** = me driving the session, **Kiro** = the assistant.
-> Publick Link: https://gist.github.com/wildrider09/a689adfd2e9a585ecf09eeb4e92c52bf
+> Public Link: https://gist.github.com/wildrider09/a689adfd2e9a585ecf09eeb4e92c52bf
 
 ---
 
